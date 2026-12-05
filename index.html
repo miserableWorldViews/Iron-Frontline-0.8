@@ -1,0 +1,2178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Iron Frontline — Grand Strategy Canvas Wargame</title>
+  <meta name="description" content="Grand strategy browser wargame combining real-world GeoJSON micro-tile border pushing, division management, factories, research, and ideologies." />
+  <meta property="og:title" content="Iron Frontline" />
+  <meta property="og:description" content="Grand strategy browser wargame combining real-world GeoJSON micro-tile border pushing, division management, factories, research, and ideologies." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-ocean: #141c24;
+      --bg-hud: #0d131a;
+      --bg-panel: #151e28;
+      --bg-elevated: #1c2835;
+      --border-hair: rgba(148, 175, 204, 0.16);
+      --border-strong: rgba(148, 175, 204, 0.30);
+      --text-primary: #e6edf3;
+      --text-muted: #8b9bb0;
+      --accent-gold: #d99b38;
+      --accent-gold-hover: #eab04d;
+      --accent-crimson: #dc4c4c;
+      --accent-emerald: #2ea873;
+      --accent-sky: #4a90d9;
+      --font-display: 'Cinzel', Georgia, serif;
+      --font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --top-bar-h: 38px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-ocean);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #game-canvas.crosshair {
+      cursor: crosshair;
+    }
+
+    #game-canvas.pointer {
+      cursor: pointer;
+    }
+
+    #game-canvas.panning {
+      cursor: grabbing;
+    }
+
+    .tabular {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-surface {
+      background: rgba(13, 19, 26, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-hair);
+    }
+
+    /* Top Bar */
+    #top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      min-height: 38px;
+      height: auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px 10px;
+      padding: 3px 10px;
+      background: rgba(13, 19, 26, 0.96);
+      border-bottom: 1px solid var(--border-hair);
+      z-index: 30;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 0 1 auto;
+      max-width: 100%;
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-primary);
+      flex-shrink: 0;
+    }
+
+    .nation-tag {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 6px 2px 8px;
+      border-left: 1px solid var(--border-hair);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      min-width: 0;
+      max-width: 250px;
+      border-radius: 4px;
+    }
+
+    #player-name-label {
+      display: inline-block;
+      max-width: 145px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    #player-ideology-label {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .nation-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+
+    .resource-strip {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .resource-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .res-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .res-label {
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+      line-height: 1.1;
+    }
+
+    .res-val-row {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .res-val {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .res-rate {
+      font-size: 9px;
+      color: var(--accent-emerald);
+    }
+
+    .res-rate.neg {
+      color: var(--accent-crimson);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: 0 1 auto;
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .top-actions::-webkit-scrollbar {
+      display: none;
+    }
+
+    button {
+      font-family: var(--font-ui);
+      border: 1px solid var(--border-hair);
+      background: var(--bg-panel);
+      color: var(--text-primary);
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent-gold);
+      color: #0d131a;
+      border-color: var(--accent-gold);
+      font-weight: 700;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-gold-hover);
+      border-color: var(--accent-gold-hover);
+    }
+
+    button.danger {
+      background: rgba(220, 76, 76, 0.16);
+      border-color: rgba(220, 76, 76, 0.45);
+      color: #f48c8c;
+    }
+
+    button.danger:hover:not(:disabled) {
+      background: rgba(220, 76, 76, 0.28);
+    }
+
+    button.active {
+      background: rgba(217, 155, 56, 0.18);
+      border-color: var(--accent-gold);
+      color: var(--accent-gold);
+    }
+
+    .speed-group {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--border-hair);
+      border-radius: 4px;
+      overflow: hidden;
+      background: var(--bg-panel);
+    }
+
+    .speed-btn {
+      border: none;
+      border-radius: 0;
+      padding: 4px 6px;
+      font-size: 10px;
+      font-family: var(--font-mono);
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .speed-btn + .speed-btn {
+      border-left: 1px solid var(--border-hair);
+    }
+
+    .speed-btn.active {
+      background: rgba(217, 155, 56, 0.2);
+      color: var(--accent-gold);
+    }
+
+    /* Bottom Bar & Compact Build Palette */
+    #bottom-bar {
+      position: fixed;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      z-index: 25;
+      max-width: calc(100vw - 16px);
+      overflow-x: auto;
+    }
+
+    #build-palette,
+    #strike-palette {
+      position: fixed;
+      bottom: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      z-index: 26;
+      max-width: calc(100vw - 16px);
+    }
+
+    #build-palette.open,
+    #strike-palette.open {
+      display: flex;
+    }
+
+    #formable-preview-banner {
+      position: fixed;
+      top: calc(var(--top-bar-h, 38px) + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 11px;
+      border-radius: 6px;
+      border: 1px solid rgba(46, 168, 115, 0.72);
+      z-index: 30;
+      max-width: calc(100vw - 24px);
+      font-size: 11px;
+    }
+
+    #formable-preview-banner.open {
+      display: flex;
+    }
+
+    .formable-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      overflow-y: auto;
+      max-height: 460px;
+      padding-right: 2px;
+    }
+
+    .formable-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .formable-card.ready {
+      border-color: rgba(46, 168, 115, 0.8);
+      background: rgba(25, 58, 46, 0.35);
+    }
+
+    .formable-card.formed {
+      border-color: var(--accent-gold);
+      background: rgba(217, 155, 56, 0.12);
+    }
+
+    .req-country-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+    }
+
+    .req-country-pill {
+      font-size: 9px;
+      padding: 2px 5px;
+      border-radius: 3px;
+      border: 1px solid var(--border-hair);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-muted);
+    }
+
+    .req-country-pill.owned {
+      border-color: rgba(46, 168, 115, 0.65);
+      background: rgba(46, 168, 115, 0.16);
+      color: #6ee7b7;
+    }
+
+    .req-country-pill.allied {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+    }
+
+    .req-country-pill.missing {
+      border-color: rgba(220, 76, 76, 0.45);
+      background: rgba(220, 76, 76, 0.10);
+      color: #fca5a5;
+    }
+
+    .build-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .build-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 7px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .build-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 1px;
+      flex-shrink: 0;
+    }
+
+    .alloc-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 4px;
+      border-top: 1px solid var(--border-hair);
+    }
+
+    .alloc-bar-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 3px;
+      overflow: hidden;
+      display: flex;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .alloc-seg-gov { background: #f3d27a; transition: width 80ms linear; }
+    .alloc-seg-goods { background: #4ea8de; transition: width 80ms linear; }
+    .alloc-seg-mil { background: #e07a5f; transition: width 80ms linear; }
+
+    .alloc-sliders {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .inline-slider {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .inline-slider input[type="range"] {
+      width: 56px;
+      height: 12px;
+    }
+
+    .bar-sep {
+      width: 1px;
+      height: 16px;
+      background: var(--border-hair);
+      flex-shrink: 0;
+    }
+
+    .selection-summary {
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 0 3px;
+      white-space: nowrap;
+    }
+
+    /* Floating Province Spawn Popup */
+    #province-popup {
+      position: fixed;
+      width: 214px;
+      border-radius: 6px;
+      padding: 8px;
+      z-index: 32;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    }
+
+    #province-popup.open {
+      display: flex;
+    }
+
+    /* Compact Side Panel */
+    #side-panel {
+      position: fixed;
+      top: calc(var(--top-bar-h, 38px) + 8px);
+      right: 8px;
+      width: 214px;
+      max-height: calc(100vh - var(--top-bar-h, 38px) - 58px);
+      overflow-y: auto;
+      border-radius: 6px;
+      padding: 9px;
+      z-index: 25;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    #side-panel.open {
+      display: flex;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border-hair);
+    }
+
+    .panel-header > div {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .panel-title {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 700;
+      margin: 0;
+      line-height: 1.2;
+      overflow-wrap: anywhere;
+    }
+
+    .panel-sub {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .close-btn {
+      padding: 2px 6px;
+      font-size: 10px;
+      line-height: 1;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+
+    .stat-cell {
+      background: rgba(21, 30, 40, 0.75);
+      border: 1px solid var(--border-hair);
+      border-radius: 4px;
+      padding: 4px 7px;
+    }
+
+    .stat-k {
+      font-size: 9px;
+      color: var(--text-muted);
+      line-height: 1.1;
+    }
+
+    .stat-v {
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 1px;
+    }
+
+    .section-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-hair);
+    }
+
+    .section-heading {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .slider-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 14px;
+      accent-color: var(--accent-gold);
+      cursor: pointer;
+    }
+
+    /* Modals (Research, Policy, Ideology + Focus Tree, Military) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 12, 17, 0.74);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 40;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 760px;
+      max-height: calc(100vh - 36px);
+      overflow-y: auto;
+      background: var(--bg-hud);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-card.research-large-card {
+      width: 96vw;
+      max-width: 1260px;
+      height: 88vh;
+      max-height: 820px;
+    }
+
+    .modal-card.research-large-card .hoi4-tree-scroll {
+      flex: 1;
+      min-height: 360px;
+      max-height: none;
+    }
+
+    /* HoI4 Tabbed Sector Navigation */
+    .hoi4-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border-bottom: 1px solid var(--border-hair);
+      padding-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hoi4-tab-btn {
+      padding: 5px 11px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hair);
+      color: var(--text-muted);
+      border-radius: 4px;
+    }
+
+    .hoi4-tab-btn.active {
+      background: rgba(217, 155, 56, 0.18);
+      border-color: var(--accent-gold);
+      color: var(--accent-gold);
+    }
+
+    /* HoI4 Visual Node Tree Canvas with SVG Connectors */
+    .hoi4-tree-scroll {
+      overflow-x: auto;
+      overflow-y: auto;
+      max-height: 400px;
+      padding: 6px 2px 8px;
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      background: linear-gradient(180deg, rgba(21, 30, 40, 0.72) 0%, rgba(13, 19, 26, 0.92) 100%);
+    }
+
+    .hoi4-tree-stage {
+      position: relative;
+      min-height: 290px;
+    }
+
+    .hoi4-tree-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .hoi4-node {
+      position: absolute;
+      width: 204px;
+      background: #141d27;
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+
+    .hoi4-node.done {
+      border-color: rgba(46, 168, 115, 0.65);
+      background: rgba(25, 58, 46, 0.55);
+    }
+
+    .hoi4-node.active {
+      border-color: var(--accent-gold);
+      background: rgba(58, 46, 22, 0.55);
+    }
+
+    .hoi4-node.locked {
+      opacity: 0.62;
+    }
+
+    .hoi4-node-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .hoi4-node-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .hoi4-node-tier {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .hoi4-node-desc {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.35;
+      min-height: 27px;
+    }
+
+    .hoi4-node-costs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent-gold);
+      width: 0%;
+      transition: width 100ms linear;
+    }
+
+    .ideology-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .ideology-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hair);
+      border-radius: 5px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ideology-card.current {
+      border-color: var(--accent-gold);
+      background: rgba(217, 155, 56, 0.09);
+    }
+
+    /* Military Roster Modal */
+    .mil-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .mil-roster-wrap {
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      overflow-y: auto;
+      max-height: 360px;
+      background: var(--bg-panel);
+    }
+
+    .mil-row {
+      display: grid;
+      grid-template-columns: 1.4fr 0.9fr 1fr 0.8fr 0.7fr auto;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border-hair);
+      font-size: 11px;
+    }
+
+    .mil-row:last-child {
+      border-bottom: none;
+    }
+
+    .mil-row.header {
+      position: sticky;
+      top: 0;
+      background: #101720;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      z-index: 2;
+    }
+
+    .mil-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      justify-content: flex-end;
+    }
+
+    /* Country Selection Banner & Loading Overlay */
+    #select-banner {
+      position: fixed;
+      top: calc(var(--top-bar-h, 38px) + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 14px;
+      border-radius: 6px;
+      z-index: 28;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      max-width: calc(100vw - 24px);
+      text-align: center;
+    }
+
+    #select-banner.open {
+      display: flex;
+    }
+
+    .quick-picks {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: #0d131a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      z-index: 100;
+    }
+
+    #loading-overlay.hidden {
+      display: none;
+    }
+
+    .loader-title {
+      font-family: var(--font-display);
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+    }
+
+    .loader-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Event Feed & Help Hint */
+    #event-feed {
+      position: fixed;
+      top: calc(var(--top-bar-h, 38px) + 8px);
+      left: 8px;
+      width: 215px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .event-item {
+      background: rgba(13, 19, 26, 0.86);
+      border: 1px solid var(--border-hair);
+      border-radius: 4px;
+      padding: 4px 7px;
+      font-size: 10px;
+      line-height: 1.3;
+      color: var(--text-primary);
+    }
+
+    #controls-hint {
+      position: fixed;
+      bottom: 44px;
+      left: 8px;
+      padding: 4px 7px;
+      border-radius: 4px;
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.3;
+      z-index: 18;
+      pointer-events: none;
+    }
+
+    #victory-modal {
+      z-index: 60;
+    }
+
+    /* Main Menu Screen */
+    #main-menu-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 42%, rgba(13, 19, 26, 0.62) 0%, rgba(8, 12, 17, 0.90) 100%);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 80;
+    }
+
+    #main-menu-overlay.open {
+      display: flex;
+    }
+
+    .menu-card {
+      width: 100%;
+      max-width: 520px;
+      background: rgba(13, 19, 26, 0.96);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+    }
+
+    .menu-emblem {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-hair);
+    }
+
+    .menu-title {
+      font-family: var(--font-display);
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--text-primary);
+      margin: 0;
+      text-shadow: 0 2px 14px rgba(217, 155, 56, 0.25);
+    }
+
+    .menu-subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .menu-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .menu-btn-lg {
+      padding: 11px 16px;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      text-align: center;
+    }
+
+    .menu-guide-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hair);
+      border-radius: 5px;
+      padding: 10px 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      display: none;
+    }
+
+    .menu-guide-box.open {
+      display: block;
+    }
+
+    /* Policy Condition & Benefit Cards */
+    .policy-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hair);
+      border-radius: 5px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .policy-card.current {
+      border-color: var(--accent-gold);
+      background: rgba(217, 155, 56, 0.10);
+    }
+
+    .policy-card.locked {
+      opacity: 0.72;
+    }
+
+    .policy-cond {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--border-hair);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .policy-cond.met {
+      border-color: rgba(46, 168, 115, 0.45);
+      background: rgba(46, 168, 115, 0.10);
+      color: #6ee7b7;
+    }
+
+    .policy-cond.unmet {
+      border-color: rgba(220, 76, 76, 0.45);
+      background: rgba(220, 76, 76, 0.10);
+      color: #fca5a5;
+    }
+
+    .policy-benefit {
+      font-size: 10.5px;
+      color: #86efac;
+      line-height: 1.35;
+    }
+
+    .policy-cost {
+      font-size: 10.5px;
+      color: #fda4af;
+      line-height: 1.35;
+    }
+
+    /* Settings Modal */
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hair);
+      border-radius: 5px;
+      padding: 9px 11px;
+    }
+
+    .setting-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .setting-desc {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    /* Mobile Landscape Touch Action Bar */
+    #mobile-touch-bar {
+      position: fixed;
+      bottom: 40px;
+      left: 8px;
+      display: none;
+      align-items: center;
+      gap: 3px;
+      padding: 3px 5px;
+      border-radius: 5px;
+      z-index: 27;
+    }
+
+    body.mobile-mode #mobile-touch-bar.playing {
+      display: flex;
+    }
+
+    /* Compact Mobile Landscape UI Mode */
+    body.mobile-mode #top-bar {
+      min-height: 30px;
+      height: auto;
+      padding: 2px 6px;
+      gap: 2px 5px;
+    }
+
+    body.mobile-mode #top-bar.in-game .brand-title {
+      display: none;
+    }
+
+    body.mobile-mode .brand-title {
+      font-size: 10px;
+      letter-spacing: 0.05em;
+    }
+
+    body.mobile-mode .brand-lockup {
+      order: 1;
+      flex: 1 1 auto;
+    }
+
+    body.mobile-mode .nation-tag {
+      padding: 1px 4px 1px 5px;
+      gap: 4px;
+      font-size: 10px;
+      max-width: 170px;
+    }
+
+    body.mobile-mode #player-name-label {
+      max-width: 105px;
+    }
+
+    body.mobile-mode #player-ideology-label {
+      display: none;
+    }
+
+    body.mobile-mode .resource-strip {
+      order: 3;
+      flex: 1 0 100%;
+      width: 100%;
+      border-top: 1px solid rgba(148, 175, 204, 0.12);
+      padding-top: 2px;
+      justify-content: space-between;
+      gap: 7px;
+    }
+
+    body.mobile-mode .res-label {
+      font-size: 8px;
+    }
+
+    body.mobile-mode .res-val {
+      font-size: 10px;
+    }
+
+    body.mobile-mode .res-rate {
+      font-size: 8px;
+    }
+
+    body.mobile-mode .top-actions {
+      order: 2;
+      gap: 3px;
+    }
+
+    body.mobile-mode button {
+      font-size: 9.5px;
+      padding: 3px 6px;
+    }
+
+    body.mobile-mode .speed-btn {
+      padding: 3px 4px;
+      font-size: 9px;
+    }
+
+    body.mobile-mode #bottom-bar {
+      bottom: 4px;
+      padding: 3px 5px;
+      gap: 3px;
+    }
+
+    body.mobile-mode #build-palette,
+    body.mobile-mode #strike-palette {
+      bottom: 34px;
+      padding: 4px 6px;
+      gap: 3px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    body.mobile-mode #controls-hint {
+      display: none !important;
+    }
+
+    body.mobile-mode #event-feed {
+      top: calc(var(--top-bar-h, 30px) + 4px);
+      left: 6px;
+      width: 170px;
+    }
+
+    body.mobile-mode .event-item {
+      padding: 2px 5px;
+      font-size: 9px;
+    }
+
+    body.mobile-mode #side-panel {
+      top: calc(var(--top-bar-h, 30px) + 4px);
+      right: 6px;
+      width: 184px;
+      max-height: calc(100vh - var(--top-bar-h, 30px) - 44px);
+      padding: 6px;
+      gap: 4px;
+    }
+
+    body.mobile-mode #province-popup {
+      width: 184px;
+      padding: 6px;
+      gap: 4px;
+    }
+
+    body.mobile-mode #select-banner {
+      top: calc(var(--top-bar-h, 30px) + 4px);
+      padding: 5px 10px;
+      gap: 4px;
+    }
+
+    body.mobile-mode #formable-preview-banner {
+      top: calc(var(--top-bar-h, 30px) + 4px);
+      padding: 4px 8px;
+      font-size: 10px;
+    }
+
+    body.mobile-mode .modal-backdrop {
+      padding: 6px;
+    }
+
+    body.mobile-mode .modal-card {
+      max-height: calc(100vh - 14px);
+      padding: 8px 10px;
+      gap: 6px;
+    }
+
+    body.mobile-mode .modal-card.research-large-card {
+      width: 98vw;
+      height: 94vh;
+    }
+
+    body.mobile-mode .modal-card.research-large-card .hoi4-tree-scroll {
+      min-height: 180px;
+    }
+
+    body.mobile-mode .hoi4-tabs {
+      padding-bottom: 4px;
+      gap: 3px;
+    }
+
+    body.mobile-mode .hoi4-tab-btn {
+      padding: 3px 7px;
+      font-size: 9.5px;
+    }
+
+    body.mobile-mode .ideology-grid,
+    body.mobile-mode .formable-grid {
+      grid-template-columns: repeat(2, 1fr) !important;
+      gap: 5px;
+    }
+
+    body.mobile-mode .menu-card {
+      max-width: 450px;
+      padding: 12px 16px;
+      gap: 8px;
+      max-height: calc(100vh - 16px);
+      overflow-y: auto;
+    }
+
+    body.mobile-mode .menu-title {
+      font-size: 20px;
+    }
+
+    body.mobile-mode .menu-btn-lg {
+      padding: 7px 12px;
+      font-size: 11px;
+    }
+
+    .pp-q-list {
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 4px;
+      border-top: 1px solid var(--border-hair);
+      max-height: 110px;
+      overflow-y: auto;
+    }
+
+    .pp-q-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    /* Multiplayer Lobby & Room UI */
+    .mp-tag {
+      display: none;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(46, 168, 115, 0.16);
+      border: 1px solid rgba(46, 168, 115, 0.45);
+      color: #6ee7b7;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .mp-select-info {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: rgba(46, 168, 115, 0.12);
+      border: 1px solid rgba(46, 168, 115, 0.35);
+      font-size: 11px;
+      color: #6ee7b7;
+    }
+
+    .mp-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mp-row-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .mp-input {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      color: var(--text-primary);
+      padding: 6px 9px;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .mp-input:focus {
+      border-color: var(--accent-gold);
+    }
+
+    .mp-list-box {
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      background: var(--bg-panel);
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .mp-room-row,
+    .mp-player-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-bottom: 1px solid var(--border-hair);
+    }
+
+    .mp-room-row:last-child,
+    .mp-player-row:last-child {
+      border-bottom: none;
+    }
+
+    .mp-player-row.me {
+      background: rgba(217, 155, 56, 0.08);
+    }
+
+    .mp-badge {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      border: 1px solid var(--border-hair);
+    }
+
+    .mp-badge.host {
+      color: var(--accent-gold);
+      border-color: rgba(217, 155, 56, 0.45);
+      background: rgba(217, 155, 56, 0.12);
+    }
+
+    .mp-badge.dc {
+      color: #fca5a5;
+      border-color: rgba(220, 76, 76, 0.45);
+      background: rgba(220, 76, 76, 0.12);
+    }
+
+    .mp-error {
+      display: none;
+      padding: 7px 10px;
+      border-radius: 4px;
+      background: rgba(220, 76, 76, 0.14);
+      border: 1px solid rgba(220, 76, 76, 0.45);
+      color: #fca5a5;
+      font-size: 11px;
+    }
+
+    #player-nation-tag {
+      cursor: pointer;
+    }
+
+    #player-nation-tag:hover {
+      border-color: var(--accent-gold);
+    }
+
+    .cust-swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+    }
+
+    .cust-swatch-btn {
+      height: 26px;
+      border-radius: 4px;
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .cust-swatch-btn.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px var(--accent-gold);
+    }
+
+    .cust-emblem-grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 5px;
+    }
+
+    .cust-emblem-btn {
+      padding: 6px 4px;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .cust-preview-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-hair);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+
+    .cust-preview-card > div {
+      min-width: 0;
+    }
+
+    #cust-preview-name,
+    #cust-preview-maplabel {
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 1420px) {
+      #top-bar.in-game .brand-title {
+        display: none;
+      }
+      #top-bar .brand-lockup {
+        order: 1;
+        flex: 1 1 auto;
+      }
+      #top-bar .top-actions {
+        order: 2;
+        flex: 0 1 auto;
+      }
+      #top-bar .resource-strip {
+        order: 3;
+        flex: 1 0 100%;
+        width: 100%;
+        border-top: 1px solid rgba(148, 175, 204, 0.12);
+        padding-top: 3px;
+        justify-content: space-between;
+        gap: 8px;
+      }
+    }
+
+    @media (max-width: 960px) {
+      .ideology-grid,
+      .formable-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .mil-kpi-row {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .mil-row {
+        grid-template-columns: 1.4fr 1fr auto;
+      }
+      #side-panel {
+        width: calc(100vw - 24px);
+      }
+      #controls-hint {
+        display: none;
+      }
+      #player-ideology-label {
+        display: none;
+      }
+      #player-name-label {
+        max-width: 115px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="loading-overlay">
+    <div class="loader-title">IRON FRONTLINE</div>
+    <div class="loader-sub" id="loading-status">Loading real-world GeoJSON cartography...</div>
+    <button id="retry-load-btn" style="display:none;">Retry Map Download</button>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+
+  <header id="top-bar" style="display:none;">
+    <div class="brand-lockup">
+      <span class="brand-title">IRON FRONTLINE</span>
+      <span class="mp-tag" id="mp-room-tag">ONLINE</span>
+      <div class="nation-tag" id="player-nation-tag" style="display:none;" title="Click to customize country name, color & emblem">
+        <span class="nation-swatch" id="player-swatch"></span>
+        <span id="player-name-label">—</span>
+        <span style="color:var(--text-muted);" id="player-ideology-label">Non-Aligned</span>
+      </div>
+    </div>
+
+    <div class="resource-strip" id="resource-strip" style="display:none;">
+      <div class="res-item">
+        <span class="res-label">Money</span>
+        <div class="res-val-row">
+          <span class="res-val tabular" id="res-money">0</span>
+          <span class="res-rate tabular" id="rate-money">+0</span>
+        </div>
+      </div>
+      <div class="res-item">
+        <span class="res-label">Manpower</span>
+        <div class="res-val-row">
+          <span class="res-val tabular" id="res-manpower">0</span>
+          <span class="res-rate tabular" id="rate-manpower">+0</span>
+        </div>
+      </div>
+      <div class="res-item">
+        <span class="res-label">Consumer Goods</span>
+        <div class="res-val-row">
+          <span class="res-val tabular" id="res-goods">0</span>
+          <span class="res-rate tabular" id="rate-goods">+0</span>
+        </div>
+      </div>
+      <div class="res-item">
+        <span class="res-label">Infantry Equip</span>
+        <div class="res-val-row">
+          <span class="res-val tabular" id="res-inf">0</span>
+          <span class="res-rate tabular" id="rate-inf">+0</span>
+        </div>
+      </div>
+      <div class="res-item">
+        <span class="res-label">Tanks</span>
+        <div class="res-val-row">
+          <span class="res-val tabular" id="res-tanks">0</span>
+          <span class="res-rate tabular" id="rate-tanks">+0</span>
+        </div>
+      </div>
+      <div class="res-item">
+        <span class="res-label">Research Pts</span>
+        <div class="res-val-row">
+          <span class="res-val tabular" id="res-rp">0</span>
+          <span class="res-rate tabular" id="rate-rp">+0</span>
+        </div>
+      </div>
+      <div class="res-item">
+        <span class="res-label">Territory</span>
+        <div class="res-val-row">
+          <span class="res-val tabular" id="res-tiles">0</span>
+          <span class="res-rate tabular" id="res-divs">0 div</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="top-actions" id="top-actions" style="display:none;">
+      <button id="btn-military">Military</button>
+      <button id="btn-policy">Policy</button>
+      <button id="btn-research">Research</button>
+      <button id="btn-ideology">Ideology</button>
+      <button id="btn-formables">Formables</button>
+      <button id="btn-customize" title="Customize Country Name, Color & Emblem">Customize</button>
+      <div class="speed-group">
+        <button class="speed-btn" data-speed="0">II</button>
+        <button class="speed-btn active" data-speed="1">1x</button>
+        <button class="speed-btn" data-speed="2">2x</button>
+        <button class="speed-btn" data-speed="4">4x</button>
+      </div>
+      <button id="btn-mute" title="Toggle Audio">Audio</button>
+      <button id="btn-settings" title="Settings & Mobile Mode">Settings</button>
+    </div>
+  </header>
+
+  <!-- Normal Starting Main Menu Screen -->
+  <div id="main-menu-overlay">
+    <div class="menu-card">
+      <div class="menu-emblem">
+        <h1 class="menu-title">IRON FRONTLINE</h1>
+        <div class="menu-subtitle">Real-World Grand Strategy · Micro-Tile Conquest · Command & Industry</div>
+      </div>
+      <div class="menu-actions">
+        <button id="menu-btn-play" class="primary menu-btn-lg">Single Player (Choose Nation)</button>
+        <button id="menu-btn-multiplayer" class="menu-btn-lg" style="border-color:rgba(46,168,115,0.55); color:#6ee7b7;">Online Multiplayer (Rooms & Co-op / PvP)</button>
+        <button id="menu-btn-settings" class="menu-btn-lg">Settings (Mobile Landscape & Controls)</button>
+        <button id="menu-btn-guide" class="menu-btn-lg">Field Manual & Controls</button>
+      </div>
+      <div id="menu-guide-box" class="menu-guide-box">
+        <strong>Desktop:</strong> Scroll to zoom · WASD/Right-Drag to pan · Left-Drag to box-select divisions · Right-Click to move/attack · Click <strong>● Province dots</strong> to deploy Infantry, Armor, Ships & Aircraft.<br/>
+        <strong>Mobile Landscape:</strong> Enable <em>Mobile Landscape Mode</em> in Settings for compact HUD, 2-finger pinch zoom/pan, and a 1-tap Pan / Box-Select / Move-Attack bar.
+      </div>
+    </div>
+  </div>
+
+  <div id="select-banner" class="hud-surface">
+    <div style="font-family:var(--font-display); font-size:15px; font-weight:700; letter-spacing:0.06em;">
+      Click Any Country on the Map to Command
+    </div>
+    <div id="mp-select-info" class="mp-select-info">
+      <span id="mp-select-status-text">Online Lobby</span>
+      <button id="mp-select-back-lobby" style="padding:2px 8px;">Back to Room Lobby</button>
+    </div>
+    <div style="font-size:12px; color:var(--text-muted);">
+      Scroll to zoom · Drag with middle/left mouse or WASD to pan · Click a nation or pick a starting power below
+    </div>
+    <div class="quick-picks" id="quick-picks"></div>
+  </div>
+
+  <div id="event-feed"></div>
+
+  <div id="controls-hint" class="hud-surface" style="display:none;">
+    Drag: Select · Right-Click: Move/Sail/Atk · Right-Drag/WASD: Pan · ● Dot: Spawn Troops/Fleet · B: Build · F: Front · C: Auto · X: Split · M: Merge
+  </div>
+
+  <aside id="side-panel" class="hud-surface">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title" id="sp-country-name">Country</h2>
+        <div class="panel-sub" id="sp-country-owner">—</div>
+      </div>
+      <button class="close-btn" id="sp-close">X</button>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-cell">
+        <div class="stat-k">Control · Supply</div>
+        <div class="stat-v tabular"><span id="sp-control-pct">100%</span> · <span id="sp-supply" style="color:var(--accent-emerald);">OK</span></div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-k">Cities · Fac Slots</div>
+        <div class="stat-v tabular"><span id="sp-cities">1/5</span> · <span id="sp-slots-info">0/5</span></div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-k">Factories · Labs</div>
+        <div class="stat-v tabular"><span id="sp-factories">0</span> · <span id="sp-labs">0</span></div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-k">Forts · Ports</div>
+        <div class="stat-v tabular"><span id="sp-forts">0</span> · <span id="sp-ports">0</span></div>
+      </div>
+    </div>
+
+    <div id="sp-owned-section" class="section-block" style="display:none;">
+      <button id="btn-sp-open-build" class="primary" style="width:100%;">Build & Factory Split (B)</button>
+      <button id="btn-sp-open-military" style="width:100%;">Military Roster & Upkeep</button>
+      <button id="btn-sp-open-policy" style="width:100%;">Drafting & Econ Policies</button>
+      <button id="btn-sp-customize" style="width:100%;">Rename & Recolor Country</button>
+      <div style="font-size:10px; color:var(--text-muted); line-height:1.35;">
+        Click any Province dot (<span style="color:var(--accent-gold);">●</span>) to recruit divisions, or Coastal dots for Warships & Submarines.
+      </div>
+    </div>
+
+    <div id="sp-foreign-section" class="section-block" style="display:none;">
+      <div style="font-size:11px; color:var(--text-muted);" id="sp-diplo-status">At Peace</div>
+      <div style="display:flex; gap:4px;" id="sp-ally-row">
+        <button id="btn-improve-rel" style="flex:1;">Aid ($60)</button>
+        <button id="btn-offer-ally" class="primary" style="flex:1;">Ally ($80)</button>
+      </div>
+      <button id="btn-break-ally" class="danger" style="display:none;">Break Alliance</button>
+      <button id="btn-declare-war" class="danger">Declare War</button>
+      <div style="font-size:10px; color:var(--text-muted);" id="sp-war-timer"></div>
+    </div>
+
+    <div id="sp-select-nation-section" class="section-block" style="display:none;">
+      <button id="btn-play-country" class="primary" style="width:100%; padding:6px;">
+        Command Nation
+      </button>
+    </div>
+  </aside>
+
+  <!-- Floating Province Division & Naval Spawn Popup -->
+  <div id="province-popup" class="hud-surface">
+    <div class="panel-header" style="padding-bottom:4px;">
+      <div>
+        <h3 class="panel-title" id="pp-name" style="font-size:12px;">Province</h3>
+        <div class="panel-sub" id="pp-sub">Country · 100%</div>
+      </div>
+      <button class="close-btn" id="pp-close">X</button>
+    </div>
+    <div style="display:flex; gap:4px;">
+      <button id="pp-spawn-inf" class="primary" style="flex:1;">Create Infantry</button>
+      <button id="pp-spawn-arm" style="flex:1;">Create Armor</button>
+    </div>
+    <div style="font-size:9px; color:var(--text-muted);" id="pp-cost-hint">
+      Inf: 1k MP · 100 Eq ($0.35/s) | Arm: 800 MP · 60 Tk ($0.80/s)
+    </div>
+    <div id="pp-naval-section" style="display:none; flex-direction:column; gap:4px; padding-top:4px; border-top:1px solid var(--border-hair);">
+      <div style="display:flex; gap:4px;">
+        <button id="pp-spawn-warship" style="flex:1; border-color:rgba(56,189,248,0.45); color:#7dd3fc;">Create Warship</button>
+        <button id="pp-spawn-sub" style="flex:1; border-color:rgba(56,189,248,0.45); color:#7dd3fc;">Create Sub</button>
+      </div>
+      <div style="font-size:9px; color:var(--text-muted);" id="pp-naval-hint">
+        Ship: 400 MP · $150 · 30 Eq | Sub: 250 MP · $115 · 20 Eq
+      </div>
+    </div>
+    <div id="pp-air-section" style="display:flex; flex-direction:column; gap:4px; padding-top:4px; border-top:1px solid var(--border-hair);">
+      <div style="display:flex; gap:4px;">
+        <button id="pp-spawn-fighter" style="flex:1; border-color:rgba(251,146,60,0.45); color:#fdba74;">Fighter</button>
+        <button id="pp-spawn-bomber" style="flex:1; border-color:rgba(251,146,60,0.45); color:#fdba74;">Bomber</button>
+      </div>
+      <div style="font-size:9px; color:var(--text-muted);" id="pp-air-hint">
+        Unlock Propeller Fighters tech to deploy Air Wings
+      </div>
+    </div>
+    <div id="pp-queue-list" class="pp-q-list"></div>
+  </div>
+
+  <div id="frontline-banner" class="hud-surface" style="display:none; position:fixed; bottom:112px; left:50%; transform:translateX(-50%); padding:4px 10px; border-radius:4px; font-size:11px; color:var(--accent-gold); z-index:27; white-space:nowrap;">
+    Frontline Mode: Drag along border to push (Esc cancel)
+  </div>
+
+  <div id="build-palette" class="hud-surface">
+    <div class="build-row">
+      <button class="build-btn" data-build="city" title="Urban City (+Factory Slots, +Tax & Manpower · 12s)">
+        <span class="build-dot" style="background:#f3d27a;"></span>
+        <span>City</span>
+        <span class="tabular" style="color:var(--text-muted);">$110·12s</span>
+      </button>
+      <button class="build-btn" data-build="factory" title="Factory (Allocates output to Gov $, Goods & Military · 10s)">
+        <span class="build-dot" style="background:#4ea8de;"></span>
+        <span>Factory</span>
+        <span class="tabular" style="color:var(--text-muted);">$130·10s</span>
+      </button>
+      <button class="build-btn" data-build="lab" title="Research Lab (+1.5 Research Pts/s & +20% Research Speed · 11s)">
+        <span class="build-dot" style="background:#a78bfa;"></span>
+        <span>Lab</span>
+        <span class="tabular" style="color:var(--text-muted);">$170·11s</span>
+      </button>
+      <button class="build-btn" data-build="fort" title="Fortress (Hardens surrounding area vs capture · 8s)">
+        <span class="build-dot" style="background:#34d399;"></span>
+        <span>Fortress</span>
+        <span class="tabular" style="color:var(--text-muted);">$135·8s</span>
+      </button>
+      <button class="build-btn" data-build="port" title="Coastal Naval Port (Fast Embarkation, Naval Supply & -15% Ship Cost · 8s)">
+        <span class="build-dot" style="background:#38bdf8;"></span>
+        <span>Port</span>
+        <span class="tabular" style="color:var(--text-muted);">$115·8s</span>
+      </button>
+      <button class="build-btn" data-build="airbase" title="Airbase (+4 Air Wing Capacity & Aerial Repair · Requires Air Tech · 9s)">
+        <span class="build-dot" style="background:#fb923c;"></span>
+        <span>Airbase</span>
+        <span class="tabular" style="color:var(--text-muted);">$145·9s</span>
+      </button>
+      <button class="build-btn" data-build="silo" title="Missile Silo & Reactor (Launches Missiles & Enriches Nukes · 11s)">
+        <span class="build-dot" style="background:#f43f5e;"></span>
+        <span>Silo</span>
+        <span class="tabular" style="color:var(--text-muted);">$210·11s</span>
+      </button>
+      <span style="font-size:10px; color:var(--text-muted); margin-left:auto;">Money = Cities + Gov% - Upkeep</span>
+      <button class="close-btn" id="btn-close-build" title="Close Build Menu">X</button>
+    </div>
+
+    <div class="alloc-panel">
+      <div class="alloc-bar-track" title="Factory Capacity Allocation: Gov Power (Gold) / Prod Goods (Blue) / Military (Coral)">
+        <div class="alloc-seg-gov" id="alloc-bar-gov" style="width:40%;"></div>
+        <div class="alloc-seg-goods" id="alloc-bar-goods" style="width:30%;"></div>
+        <div class="alloc-seg-mil" id="alloc-bar-mil" style="width:30%;"></div>
+      </div>
+      <div class="alloc-sliders">
+        <label class="inline-slider" title="Government Power % — converts factory capacity into Money ($/s)">
+          <span style="color:#f3d27a;">Gov $:</span>
+          <input type="range" id="alloc-gov-slider" min="0" max="100" value="40" />
+          <span class="tabular" id="alloc-gov-val">40%</span>
+        </label>
+        <label class="inline-slider" title="Production Goods % — produces Consumer Goods to keep industry efficient">
+          <span style="color:#4ea8de;">Goods:</span>
+          <input type="range" id="alloc-goods-slider" min="0" max="100" value="30" />
+          <span class="tabular" id="alloc-goods-val">30%</span>
+        </label>
+        <label class="inline-slider" title="Military Output % — produces Infantry Equipment & Tanks">
+          <span style="color:#e07a5f;">Mil:</span>
+          <input type="range" id="alloc-mil-slider" min="0" max="100" value="30" />
+          <span class="tabular" id="alloc-mil-val">30%</span>
+        </label>
+        <label class="inline-slider" id="prod-tank-wrap" title="Military Equipment Split (Infantry vs Tanks)">
+          <span>Tanks:</span>
+          <input type="range" id="prod-slider" min="0" max="100" value="0" />
+          <span class="tabular" id="prod-split-label">100% Inf</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Strategic Missiles & Nuclear Arsenal Drawer -->
+  <div id="strike-palette" class="hud-surface">
+    <div class="build-row" style="gap:7px;">
+      <span style="font-size:11px; font-weight:700; color:#fda4af;">STRATEGIC ARSENAL</span>
+      <span class="tabular" id="strike-silo-info" style="font-size:10px; color:var(--text-muted);">0 Silos</span>
+      <div class="bar-sep"></div>
+      <span class="tabular" style="font-size:11px;">Missiles: <strong id="strike-missile-cnt" style="color:#fb923c;">0</strong></span>
+      <button id="btn-build-missile" style="padding:4px 8px;">Build ($110)</button>
+      <button id="btn-launch-missile" style="padding:4px 8px; border-color:rgba(251,146,60,0.55); color:#fdba74;">Launch Missile</button>
+      <div class="bar-sep"></div>
+      <span class="tabular" style="font-size:11px;">Nukes: <strong id="strike-nuke-cnt" style="color:#f43f5e;">0</strong></span>
+      <button id="btn-build-nuke" style="padding:4px 8px;">Enrich ($420 · 50 RP)</button>
+      <button id="btn-launch-nuke" class="danger" style="padding:4px 8px;">Launch Nuke</button>
+      <button class="close-btn" id="btn-close-strike" style="margin-left:auto;" title="Close Strike Arsenal">X</button>
+    </div>
+  </div>
+
+  <div id="formable-preview-banner" class="hud-surface">
+    <span id="formable-preview-text" style="font-weight:600; color:#6ee7b7;">Viewing Formable Territory</span>
+    <span style="font-size:10px; color:var(--text-muted);">Emerald = Owned · Blue = Allied · Red = Needed</span>
+    <button id="btn-preview-back-formables" class="primary" style="padding:3px 8px;">Formables</button>
+    <button id="btn-preview-clear" style="padding:3px 8px;">Clear Map View</button>
+  </div>
+
+  <div id="bottom-bar" class="hud-surface" style="display:none;">
+    <span class="selection-summary tabular" id="sel-count">0 sel</span>
+    <div class="bar-sep"></div>
+    <button id="btn-build-menu">Factory / Build (B)</button>
+    <button id="btn-strike-menu">Missiles / Nukes (N)</button>
+    <button id="btn-frontline">Frontline (F)</button>
+    <button id="btn-auto-capture">Auto: Off (C)</button>
+    <button id="btn-clear-frontline">Clear</button>
+    <button id="btn-split">Split (X)</button>
+    <button id="btn-merge">Merge (M)</button>
+  </div>
+
+  <!-- Mobile Landscape Touch Control Bar -->
+  <div id="mobile-touch-bar" class="hud-surface">
+    <button id="mt-pan" class="active">Pan/Tap</button>
+    <button id="mt-box">Box Sel</button>
+    <button id="mt-order">Order/Atk</button>
+    <div class="bar-sep"></div>
+    <button id="mt-zoom-out">-</button>
+    <button id="mt-zoom-in">+</button>
+    <button id="mt-cancel" style="display:none; border-color:rgba(220,76,76,0.55); color:#fca5a5;">Cancel</button>
+  </div>
+
+  <!-- HoI4-Style Sector Research Modal -->
+  <div id="research-modal" class="modal-backdrop">
+    <div class="modal-card research-large-card">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">National Research & Development</h2>
+          <div class="panel-sub tabular" id="research-active-summary">Select a sector & technology</div>
+        </div>
+        <button class="close-btn" id="close-research">Close</button>
+      </div>
+      <div class="hoi4-tabs" id="research-sector-tabs"></div>
+      <div class="hoi4-tree-scroll">
+        <div class="hoi4-tree-stage" id="research-tree-stage"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Policies & Mobilization Modal -->
+  <div id="policy-modal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:960px;">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">National Policies & Governance</h2>
+          <div class="panel-sub" id="policy-status-text">Enact laws when conditions are met — each balances benefits with strategic trade-offs</div>
+        </div>
+        <button class="close-btn" id="close-policy">Close</button>
+      </div>
+      <div class="section-heading">Conscription & Drafting Law</div>
+      <div class="ideology-grid" id="draft-policy-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+      <div class="section-heading" style="margin-top:6px;">Economic Mobilization</div>
+      <div class="ideology-grid" id="econ-policy-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+      <div class="section-heading" style="margin-top:6px;">State & War Doctrine</div>
+      <div class="ideology-grid" id="state-policy-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+    </div>
+  </div>
+
+  <!-- Ideology & National Focus Tree Modal -->
+  <div id="ideology-modal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:920px;">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Ideology & National Focus Tree</h2>
+          <div class="panel-sub" id="ideology-cooldown-text">Choose national governance & execute ideology focuses</div>
+        </div>
+        <button class="close-btn" id="close-ideology">Close</button>
+      </div>
+      <div class="ideology-grid" id="ideology-grid"></div>
+      <div class="panel-header" style="padding-top:6px; border-top:1px solid var(--border-hair);">
+        <div>
+          <h3 class="panel-title" id="focus-tree-heading" style="font-size:13px;">National Focus Tree</h3>
+          <div class="panel-sub tabular" id="focus-active-summary">Select an available focus to begin</div>
+        </div>
+      </div>
+      <div class="hoi4-tree-scroll">
+        <div class="hoi4-tree-stage" id="focus-tree-stage"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Military Division & Fleet Roster Modal -->
+  <div id="military-modal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:860px;">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Armed Forces & Fleet Command</h2>
+          <div class="panel-sub tabular" id="military-summary-sub">Manage land divisions & naval vessels · Disband securely to reduce money upkeep</div>
+        </div>
+        <button class="close-btn" id="close-military">Close</button>
+      </div>
+      <div class="mil-kpi-row" id="military-kpis"></div>
+      <div class="hoi4-tabs" id="military-filter-tabs"></div>
+      <div class="mil-roster-wrap" id="military-roster"></div>
+    </div>
+  </div>
+
+  <!-- Formable Nations Modal -->
+  <div id="formables-modal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:960px;">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Formable Nations & Unions</h2>
+          <div class="panel-sub" id="formables-summary-sub">Conquer or ally all required historical territories to unify into a superpower</div>
+        </div>
+        <button class="close-btn" id="close-formables">Close</button>
+      </div>
+      <div class="formable-grid" id="formables-grid"></div>
+    </div>
+  </div>
+
+  <!-- Online Multiplayer Lobby Modal -->
+  <div id="mp-lobby-modal" class="modal-backdrop" style="z-index:88;">
+    <div class="modal-card" style="max-width:700px;">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Online Multiplayer Command</h2>
+          <div class="panel-sub" id="mp-conn-status">Connecting...</div>
+        </div>
+        <button class="close-btn" id="close-mp-lobby">Close</button>
+      </div>
+
+      <div id="mp-lobby-error" class="mp-error"></div>
+
+      <div id="mp-browser-pane" class="mp-pane">
+        <div class="mp-row-inline">
+          <label style="font-size:11px; color:var(--text-muted);">Commander Name:</label>
+          <input id="mp-callsign-input" class="mp-input" type="text" maxlength="20" placeholder="Commander" style="flex:1; min-width:140px;" />
+          <button id="mp-btn-refresh">Refresh Rooms</button>
+        </div>
+
+        <div class="mp-row-inline">
+          <input id="mp-room-name-input" class="mp-input" type="text" maxlength="28" placeholder="Room Name (optional)" style="flex:1; min-width:150px;" />
+          <button id="mp-btn-create" class="primary">Create Room</button>
+          <div class="bar-sep"></div>
+          <input id="mp-join-code-input" class="mp-input tabular" type="text" maxlength="8" placeholder="ROOM CODE" style="width:110px; text-transform:uppercase;" />
+          <button id="mp-btn-join-code">Join Code</button>
+        </div>
+
+        <div class="section-heading">Open Multiplayer Rooms</div>
+        <div id="mp-room-list" class="mp-list-box"></div>
+      </div>
+
+      <div id="mp-room-pane" class="mp-pane" style="display:none;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--bg-panel); padding:10px 12px; border-radius:6px; border:1px solid var(--border-hair);">
+          <div>
+            <div style="font-size:14px; font-weight:700;" id="mp-room-name-display">Room</div>
+            <div style="font-size:11px; color:var(--text-muted);" id="mp-room-role-display">Host</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:10px; color:var(--text-muted);">SHARE ROOM CODE</div>
+            <div class="tabular" id="mp-room-code-display" style="font-size:18px; font-weight:800; color:var(--accent-gold); letter-spacing:0.12em;">------</div>
+          </div>
+        </div>
+
+        <div class="section-heading">Commanders in Room</div>
+        <div id="mp-players-list" class="mp-list-box"></div>
+
+        <div class="mp-row-inline" style="justify-content:space-between;">
+          <button id="mp-btn-leave-room" class="danger">Leave Room</button>
+          <div class="mp-row-inline">
+            <button id="mp-btn-pick-map">Pick Nation on World Map</button>
+            <button id="mp-btn-start-match" class="primary">Start Match</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nation Customization Modal -->
+  <div id="customize-modal" class="modal-backdrop" style="z-index:88;">
+    <div class="modal-card" style="max-width:540px;">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Customize Nation Identity</h2>
+          <div class="panel-sub">Rename your country, pick any territory color & choose a national emblem</div>
+        </div>
+        <button class="close-btn" id="close-customize">Close</button>
+      </div>
+
+      <div class="cust-preview-card">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="nation-swatch" id="cust-preview-swatch" style="width:16px; height:16px;"></span>
+          <strong style="font-size:14px;" id="cust-preview-name">Nation</strong>
+        </div>
+        <div style="font-family:var(--font-display); font-size:12px; letter-spacing:0.1em; color:var(--text-muted);" id="cust-preview-maplabel">NATION</div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:5px;">
+        <label style="font-size:11px; color:var(--text-muted); font-weight:600;">Country Name (up to 36 chars)</label>
+        <input id="cust-name-input" class="mp-input" type="text" maxlength="36" placeholder="Enter custom country name..." />
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <label style="font-size:11px; color:var(--text-muted); font-weight:600;">Territory Color</label>
+          <label style="display:flex; align-items:center; gap:6px; font-size:11px; color:var(--text-muted); cursor:pointer;">
+            <span>Custom Picker:</span>
+            <input id="cust-color-picker" type="color" value="#d99b38" style="width:36px; height:24px; border:1px solid var(--border-strong); background:var(--bg-panel); border-radius:4px; cursor:pointer; padding:1px;" />
+          </label>
+        </div>
+        <div id="cust-color-presets" class="cust-swatch-grid"></div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <label style="font-size:11px; color:var(--text-muted); font-weight:600;">National Emblem</label>
+        <div id="cust-emblem-grid" class="cust-emblem-grid"></div>
+      </div>
+
+      <div class="mp-row-inline" style="justify-content:space-between; padding-top:4px; border-top:1px solid var(--border-hair);">
+        <button id="cust-btn-reset">Reset to Historical</button>
+        <button id="cust-btn-apply" class="primary" style="padding:7px 16px;">Apply Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (Mobile Landscape Support & Preferences) -->
+  <div id="settings-modal" class="modal-backdrop" style="z-index:90;">
+    <div class="modal-card" style="max-width:540px;">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Game Settings</h2>
+          <div class="panel-sub">Display, Landscape Mobile Controls & Audio Preferences</div>
+        </div>
+        <button class="close-btn" id="close-settings">Close</button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-title">Mobile Landscape Mode</div>
+          <div class="setting-desc">Compacts entire HUD, panels & modals and enables touch pinch-zoom, tap-order, and thumb control bar.</div>
+        </div>
+        <button id="setting-mobile-btn" style="min-width:74px;">Off</button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-title">Landscape Fullscreen</div>
+          <div class="setting-desc">Expand viewport to fullscreen for mobile landscape play (browser permitting).</div>
+        </div>
+        <button id="setting-fullscreen-btn" style="min-width:74px;">Toggle</button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-title">Edge-of-Screen Panning</div>
+          <div class="setting-desc">Move camera when desktop mouse hovers near screen borders (auto-disabled in Mobile Mode).</div>
+        </div>
+        <button id="setting-edgepan-btn" class="active" style="min-width:74px;">On</button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-title">Audio Sound Effects</div>
+          <div class="setting-desc">Synthesized tactical cues for orders, research, war, and nuclear strikes.</div>
+        </div>
+        <button id="setting-audio-btn" class="active" style="min-width:74px;">On</button>
+      </div>
+
+      <div id="settings-menu-return-row" class="setting-row" style="display:none; border-color:rgba(220,76,76,0.35);">
+        <div>
+          <div class="setting-title">Exit Current Campaign</div>
+          <div class="setting-desc">Return to the Iron Frontline main menu screen.</div>
+        </div>
+        <button id="setting-return-menu-btn" class="danger" style="min-width:96px;">Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Victory / Defeat Modal -->
+  <div id="victory-modal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:460px; text-align:center;">
+      <h2 class="panel-title" id="victory-title" style="font-size:22px;">Campaign Complete</h2>
+      <div id="victory-desc" style="font-size:13px; color:var(--text-muted); line-height:1.5;"></div>
+      <div class="stat-grid" id="victory-stats"></div>
+      <button id="btn-play-again" class="primary" style="padding:10px 18px;">Play Again</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/client/main.ts"></script>
+</body>
+</html>

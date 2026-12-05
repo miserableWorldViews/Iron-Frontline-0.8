@@ -1,0 +1,8 @@
+{
+  "name": "Iron Frontline",
+  "description": "Grand strategy browser wargame combining real-world GeoJSON micro-tile border pushing, division management, factories, research, and ideologies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
